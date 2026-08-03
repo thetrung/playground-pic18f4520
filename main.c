@@ -1,8 +1,3 @@
-/*
- * File:   main.c
- * Target: PIC18F4520
- * Compiler: XC8 v3.0.0
- */
 
 //#include <xc.h>
 #include "main.h"
@@ -14,6 +9,7 @@ void blink(void){
     delay(500);                  // 500 milliseconds delay
 }
 
+
 void main(void)
 {
     // ==========================
@@ -24,22 +20,32 @@ void main(void)
     LATDbits.LATD3 = 0;   // Start LED off
     
     i2c_init(400000);
-    blink();
-    blink();
+    delay(1000);
+//    blink();
+//    blink();
     init_OLED();
-    blink();
+    delay(1000);
+//    blink();
     OLED_Printfi("        R E A D Y         "  ,0, 36);
-    blink();
-    blink();
+//    blink();
+//    blink();
     delay(1000);
     OLED_Erase_H_Line(0, 127, 36);
+//    blink();
     
+    GPIO_Init();
+    delay(1000);
+    OLED_Printfi("        GPIO INIT         "  ,0, 36);
+    delay(1000);
+    
+    //test_pattern();
+    walk_sram();
     
     // ==========================
     // MAIN LOOP
     // ==========================
     i16 count = 0;
-    
+    return;
     while (1)
     {
         /** NOTE :
@@ -52,7 +58,7 @@ void main(void)
         sprintf(OLED_text, "       C O U N T : %d        ", count);
         OLED_Printf(OLED_text,0, 36);
         count++;    // Increment [count]
-        blink();    // Blink after done.
+//        blink();    // Blink after done.
         delay(1000);
     }
 }

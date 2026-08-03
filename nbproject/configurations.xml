@@ -10,6 +10,8 @@
       <itemPath>oled.h</itemPath>
       <itemPath>i2c_master.h</itemPath>
       <itemPath>adc.h</itemPath>
+      <itemPath>test_Z80.h</itemPath>
+      <itemPath>sram.h</itemPath>
     </logicalFolder>
     <logicalFolder name="ExternalFiles"
                    displayName="Important Files"

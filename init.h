@@ -27,7 +27,7 @@
 // ==========================
 #define _XTAL_FREQ 8000000UL   // 8 MHz internal oscillator
 
-#define SSD1306_128_32         // use 128x32 OLED.
+#define SSD1306_128_64         // use 128x32 OLED.
 
 void init(void);
 void __interrupt() isr(void);
