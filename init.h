@@ -25,9 +25,23 @@
 // ==========================
 // DEFINE CLOCK FREQUENCY
 // ==========================
-#define _XTAL_FREQ 8000000UL   // 8 MHz internal oscillator
+#define _XTAL_FREQ 32000000UL   // 32 MHz internal oscillator
 
-#define SSD1306_128_64         // use 128x32 OLED.
+void Init_32Mhz(void) {
+    // Step 2: Set the Internal Oscillator Frequency to 8 MHz
+    // IRCF<2:0> = 111 selects the 8 MHz HFINTOSC source
+    OSCCONbits.IRCF = 0b111; // 0b01110000; // 8 MHz
+    
+    // Step 3: Turn on the 4x PLL via software
+    // PLLEN (Bit 6) of OSCTUNE enables the internal PLL
+    OSCTUNEbits.PLLEN = 1;      
+    
+    // Step 4: Route the system clock to the primary block (FOSC settings)
+    // SCS<1:0> = 00 forces the chip to look at the primary clock structure
+    OSCCONbits.SCS = 0b00;      
+}
+
+#define SSD1306_128_32         // use 128x32 OLED.
 
 void init(void);
 void __interrupt() isr(void);

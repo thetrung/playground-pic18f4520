@@ -13,7 +13,7 @@
 //#include "adc.h"
 #include "oled.h"
 #include "i2c_master.h"
-#include "sram.h"
+//#include "sram.h
 
 void blink(void);
 void pulse_clock();
