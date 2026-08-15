@@ -6,12 +6,12 @@
 /**
  * Pulse Z80 Clock by HALF ( FALLING ~ RISING ) manually
  */
-void pulse_clk(void){
-    LATCbits.LATC2 = 0;
-    delay(2);
-    LATCbits.LATC2 = 1;
+void pulse_clock(void){
+    LATCbits.LATC2 = !LATCbits.LATC2;
     delay(2);
 }
+#define clk_LOW    LATCbits.LATC2 = 0
+#define clk_HIGH    LATCbits.LATC2 = 1
 
 /** 
  * Decode the address vector from RA5 and RE0..RE2
@@ -27,23 +27,7 @@ unsigned char get_z80_port() {
     return port;
 }
 
-void main(void)
-{
-    // ==========================
-    // INITIALIZATION
-    // ==========================
-    Init_32Mhz();
-    i2c_init(400000);
-    delay(100);
-    
-    init_OLED();
-    delay(100);
-    
-    OLED_Printfi("        R E A D Y         "  ,0, 36); 
-    delay(100);
-    
-    OLED_Erase_H_Line(0, 127, 36); 
- 
+void config_Z80_Rev4(void){
     // ==========================
     // CONFIG
     // ==========================   
@@ -69,93 +53,132 @@ void main(void)
     TRISCbits.TRISC2 = 0; // RC2 as CLK = Digital Output 
     
     // Configure IOREQ + WR (RB1 ~ RB4 as INPUT) 
+    TRISBbits.TRISB0 = 1; // M1
     TRISBbits.TRISB1 = 1; // IOREQ
     TRISBbits.TRISB2 = 1; // MREQ
     TRISBbits.TRISB3 = 1; // RD
     TRISBbits.TRISB4 = 1; // WR
+#define Z80_M1    PORTBbits.RB0
 #define Z80_IOREQ PORTBbits.RB1
 #define Z80_MREQ  PORTBbits.RB2
 #define Z80_RD    PORTBbits.RB3    
 #define Z80_WR    PORTBbits.RB4
+}
+
+void main(void)
+{
+    // ==========================
+    // INITIALIZATION
+    // ==========================
+    Init_32Mhz();
+    i2c_init(400000);
+    delay(100);
     
-    // BUFFER Z80
+    init_OLED();
+    delay(100);
+    
+    OLED_Printfi("        R E A D Y         "  ,0, 36); 
+    delay(100); 
+    OLED_Erase_H_Line(0, 127, 36);
+    
+ // CONFIG PORTs
+    config_Z80_Rev4();
+    
+// BUFFER Z80
 #define BUFFER_SIZE 32
     char z80_buffer[BUFFER_SIZE];
     unsigned char buf_index = 0;
- 
-    // Clear our software buffer
-    for(int i = 0; i < BUFFER_SIZE; i++) z80_buffer[i] = 0;
-
-     
-    delay(1000);
-    OLED_Printf("     CONFIG: DONE.     "  ,0, 36);
+// Clear our software buffer
+    for(int i = 0; i < BUFFER_SIZE; i++) z80_buffer[i] = 0;     
+    delay(100);
+    
+    OLED_Printf("   CONFIG DONE.   ", 0, 36);
     delay(1000);
     
-    OLED_Erase_H_Line(0, 127, 36);
-    OLED_Printf("WAITING Z80...",0, 36);
-    delay(100);
+    OLED_Printf("WAITING Z80...    ", 0, 36);
+    delay(1000);
     
     // 3. Main Loop
     while(1) {
-//        if(BUTTON_CLICK == 0) 
-            pulse_clk();
+        /* ========================
+         *   File: out_char.asm 
+         * ========================
+            PORT_DISPLAY: EQU 0x00
+
+            ORG 0x0000 ; ROM on Lower 32K 
+
+            INIT:
+              LD SP, 0x0000
+
+            MAIN:
+              LD A, 0x41              ; character 'A'
+              OUT (PORT_DISPLAY), A   ; Send request
+
+            HALT_LOOP:
+              HALT                    ;LIGHT UP LED 
+              JR HALT_LOOP
+         */
+        clk_LOW; // FALL ~ 
         
         // ----------------------------------------------------
         // 3. SAMPLE THE LINES IMMEDIATELY ON THE FALLING EDGE
         // ----------------------------------------------------
-        if (Z80_WR == 0 && Z80_IOREQ == 0) {
-            
+        if(Z80_IOREQ == 0 && Z80_WR == 0) {
+        // Notice: 
             OLED_Erase_H_Line(0, 127, 36);
             sprintf(OLED_text, "Z80: IOREQ=%d WR=%d ", Z80_IOREQ, Z80_WR);
             OLED_Printf(OLED_text,0, 36);
-            delay(3000);
-//            
+//            delay(3000);            
             
             // Verify if the target port is Port 0x00
             if (get_z80_port() == 0x00) {
                  
-                // We are currently in T2 (Falling Edge). 
-                // To guarantee the data bus (D0-D7) is valid and stable,
-                // we must advance the Z80 clock exactly ONE MORE half-step into Tw.
-            
-                pulse_clk();
+                // ~ RISE
+                LATCbits.LATC2 = 1;
                 
-                char incoming_byte = PORTD; // Safely read the stable data bus
-                sprintf(OLED_text,"Z80: OUT (0x00), A=%c", incoming_byte);
-                
+                unsigned char incoming_byte = PORTD; // Need to be "unsigned char"
+                sprintf(OLED_text,"Z80: OUT (0x00), A => %c ", incoming_byte);
                 OLED_Erase_H_Line(0, 127, 36);                
                 OLED_Printf(OLED_text,0, 36);    
-                delay(3000);
+//                delay(1000);
                 
-                // Accumulate standard printable ASCII characters
-                if (incoming_byte >= 32 && incoming_byte <= 126) {
-                    if (buf_index < (BUFFER_SIZE - 1)) {
-                        z80_buffer[buf_index++] = incoming_byte;
-                    }
-                }
-                // Handle Newline (0x0A) or full buffer -> Flush to Screen
-                else if (incoming_byte == 0x0 ||
-                        incoming_byte == 0x0A ||
-                        buf_index >= (BUFFER_SIZE - 1)) {
-                    z80_buffer[buf_index] = '\0'; // Terminate string
-                    
-                    sprintf(OLED_text, "TEXT: %s", z80_buffer);
-                    OLED_Printf(OLED_text, 0, 36); 
-                    buf_index = 0; // Reset buffer index
-                    delay(3000);   // wait to see 
-                }        
+//                // Accumulate standard printable ASCII characters
+//                if (incoming_byte >= 32 && incoming_byte <= 126) {
+//                    if (buf_index < (BUFFER_SIZE - 1)) {
+//                        z80_buffer[buf_index++] = incoming_byte;
+//                    }
+//                }
+//                // Handle Newline (0x0A) or full buffer -> Flush to Screen
+//                else if (incoming_byte == 0x0 ||
+//                        incoming_byte == 0x0A ||
+//                        buf_index >= (BUFFER_SIZE - 1)) {
+//                    z80_buffer[buf_index] = '\0'; // Terminate string
+//                    
+//                    sprintf(OLED_text, "TEXT: %s", z80_buffer);
+//                    OLED_Printf(OLED_text, 0, 36); 
+//                    buf_index = 0; // Reset buffer index
+//                    delay(3000);   // wait to see 
+//                }      
+                clk_HIGH;// ~ FALL
             } 
             // 4. ESCAPE HATCH: Clock the Z80 until it releases the lines
             // This prevents us from double-reading the same OUT instruction
-            while (Z80_IOREQ == 0 && Z80_WR == 0)  pulse_clk();
-        
-        } else {
-                sprintf(OLED_text, " IOREQ=%d WR=%d MREQ=%d ",
+            while (Z80_IOREQ == 0 && Z80_WR == 0)  pulse_clock();
+        } 
+//        else if (Z80_M1 == 0 && Z80_MREQ == 1){
+//            OLED_Printf(" HALT.      ",0, 36);
+//        }
+        else if (BUTTON_CLICK == 0){
+                sprintf(OLED_text, " IORQ%d WR%d RD%d MREQ%d M1%d  ",
                         Z80_IOREQ,
                         Z80_WR,
-                        Z80_MREQ);
+                        Z80_RD,
+                        Z80_MREQ,
+                        Z80_M1);
                 OLED_Printf(OLED_text, 0, 36);
-        } 
+        }
+        clk_HIGH; // ~ RISE 
+//        LATCbits.LATC2 = 1;
     }
    
 // ==========================
