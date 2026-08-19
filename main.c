@@ -8,7 +8,7 @@
  */
 void pulse_clock(void){
     LATCbits.LATC2 = !LATCbits.LATC2;
-    delay(2);
+    delay(1);//us - not ms.
 }
 #define clk_LOW    LATCbits.LATC2 = 0
 #define clk_HIGH    LATCbits.LATC2 = 1
@@ -26,8 +26,7 @@ unsigned char get_z80_port() {
     
     return port;
 }
-
-void config_Z80_Rev4(void){
+void config_Z80_PORT(void){
     // ==========================
     // CONFIG
     // ==========================   
@@ -71,32 +70,23 @@ void main(void)
     // INITIALIZATION
     // ==========================
     Init_32Mhz();
+    config_Z80_PORT();
+    delay(100);
     i2c_init(400000);
-    delay(100);
-    
-    init_OLED();
-    delay(100);
-    
-    OLED_Printfi("        R E A D Y         "  ,0, 36); 
     delay(100); 
-    OLED_Erase_H_Line(0, 127, 36);
-    
- // CONFIG PORTs
-    config_Z80_Rev4();
-    
+    init_OLED(); 
+     
 // BUFFER Z80
 #define BUFFER_SIZE 32
     char z80_buffer[BUFFER_SIZE];
     unsigned char buf_index = 0;
-// Clear our software buffer
-    for(int i = 0; i < BUFFER_SIZE; i++) z80_buffer[i] = 0;     
-    delay(100);
     
-    OLED_Printf("   CONFIG DONE.   ", 0, 36);
-    delay(1000);
+// Clear our software buffer
+    for(int i = 0; i < BUFFER_SIZE; i++) 
+        z80_buffer[i] = 0;     
+    delay(10);
     
     OLED_Printf("WAITING Z80...    ", 0, 36);
-    delay(1000);
     
     // 3. Main Loop
     while(1) {
@@ -125,62 +115,67 @@ void main(void)
         // ----------------------------------------------------
         if(Z80_IOREQ == 0 && Z80_WR == 0) {
         // Notice: 
-            OLED_Erase_H_Line(0, 127, 36);
-            sprintf(OLED_text, "Z80: IOREQ=%d WR=%d ", Z80_IOREQ, Z80_WR);
-            OLED_Printf(OLED_text,0, 36);
+//            OLED_Erase_H_Line(0, 127, 36);
+//            sprintf(OLED_text, "Z80: IOREQ=%d WR=%d ", Z80_IOREQ, Z80_WR);
+//            OLED_Printf(OLED_text,0, 36);
 //            delay(3000);            
             
             // Verify if the target port is Port 0x00
             if (get_z80_port() == 0x00) {
                  
                 // ~ RISE
-                LATCbits.LATC2 = 1;
+                clk_HIGH;
                 
                 unsigned char incoming_byte = PORTD; // Need to be "unsigned char"
-                sprintf(OLED_text,"Z80: OUT (0x00), A => %c ", incoming_byte);
+                sprintf(OLED_text,"(0x00) => %c ", incoming_byte);
                 OLED_Erase_H_Line(0, 127, 36);                
                 OLED_Printf(OLED_text,0, 36);    
-//                delay(1000);
+                delay(100);
                 
-//                // Accumulate standard printable ASCII characters
-//                if (incoming_byte >= 32 && incoming_byte <= 126) {
-//                    if (buf_index < (BUFFER_SIZE - 1)) {
-//                        z80_buffer[buf_index++] = incoming_byte;
-//                    }
-//                }
-//                // Handle Newline (0x0A) or full buffer -> Flush to Screen
-//                else if (incoming_byte == 0x0 ||
-//                        incoming_byte == 0x0A ||
-//                        buf_index >= (BUFFER_SIZE - 1)) {
-//                    z80_buffer[buf_index] = '\0'; // Terminate string
-//                    
-//                    sprintf(OLED_text, "TEXT: %s", z80_buffer);
-//                    OLED_Printf(OLED_text, 0, 36); 
-//                    buf_index = 0; // Reset buffer index
+                // Accumulate standard printable ASCII characters
+                if (incoming_byte >= 32 && incoming_byte <= 126) {
+                    if (buf_index < (BUFFER_SIZE - 1)) {
+                        z80_buffer[buf_index++] = incoming_byte;
+                    }
+                }
+                // Handle Newline (0x0A) or full buffer -> Flush to Screen
+                if (incoming_byte == 0x0 ||
+                    incoming_byte == 0x0A ||
+                    buf_index >= (BUFFER_SIZE - 1)) {
+                    z80_buffer[buf_index] = '\0'; // Terminate string
+                    
+                    OLED_Erase_H_Line(0, 127, 36); // Erase the line..
+                    sprintf(OLED_text, "(0x00): %s", z80_buffer);
+                    OLED_Printf(OLED_text, 0, 36); 
+                    buf_index = 0; // Reset buffer index
 //                    delay(3000);   // wait to see 
-//                }      
-                clk_HIGH;// ~ FALL
+                }      
+                clk_LOW;// ~ FALL
             } 
             // 4. ESCAPE HATCH: Clock the Z80 until it releases the lines
             // This prevents us from double-reading the same OUT instruction
-            while (Z80_IOREQ == 0 && Z80_WR == 0)  pulse_clock();
+            // Typically, Pulse 2 clocks to escape.
+//            int count = 0;
+            while (Z80_IOREQ == 0 && Z80_WR == 0)  {
+//                count++;
+                pulse_clock();
+//                sprintf(OLED_text, "  IOWR (pulse): %d      ", count);
+//                OLED_Printf(OLED_text, 0, 24);
+//                delay(1000);
+            }
         } 
-//        else if (Z80_M1 == 0 && Z80_MREQ == 1){
-//            OLED_Printf(" HALT.      ",0, 36);
+//        else if (BUTTON_CLICK == 0){
+//                sprintf(OLED_text, " IORQ%d WR%d RD%d MREQ%d M1%d  ",
+//                        Z80_IOREQ,
+//                        Z80_WR,
+//                        Z80_RD,
+//                        Z80_MREQ,
+//                        Z80_M1);
+//                OLED_Printf(OLED_text, 0, 36);
 //        }
-        else if (BUTTON_CLICK == 0){
-                sprintf(OLED_text, " IORQ%d WR%d RD%d MREQ%d M1%d  ",
-                        Z80_IOREQ,
-                        Z80_WR,
-                        Z80_RD,
-                        Z80_MREQ,
-                        Z80_M1);
-                OLED_Printf(OLED_text, 0, 36);
-        }
-        clk_HIGH; // ~ RISE 
-//        LATCbits.LATC2 = 1;
+        clk_HIGH; // ~ RISE  
     }
-   
+}
 // ==========================
 // MAIN LOOP
 // ==========================
@@ -201,4 +196,4 @@ void main(void)
 ////        blink();    // Blink after done.
 //        delay(1000);
 //    }
-}
+//}

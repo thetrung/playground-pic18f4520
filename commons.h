@@ -36,7 +36,7 @@
 #define clearFlag(flag, n) ((flag) &= ~(1 << n))
 #define getFlag(flag, n) (((flag) >> (n)) & 1)
 
-#define delay __delay_ms
+#define delay __delay_us
 
 
 #endif

@@ -41,7 +41,7 @@ void Init_32Mhz(void) {
     OSCCONbits.SCS = 0b00;      
 }
 
-#define SSD1306_128_32         // use 128x32 OLED.
+#define SSD1306_128_64         // use 128x32 OLED.
 
 void init(void);
 void __interrupt() isr(void);
