@@ -8,7 +8,7 @@
  */
 void pulse_clock(void){
     LATCbits.LATC2 = !LATCbits.LATC2;
-    delay(1);//us - not ms.
+//    delay(1);//us - not ms.
 }
 #define clk_LOW    LATCbits.LATC2 = 0
 #define clk_HIGH    LATCbits.LATC2 = 1
@@ -71,9 +71,9 @@ void main(void)
     // ==========================
     Init_32Mhz();
     config_Z80_PORT();
-    delay(100);
+    delay(10000);//10k us
     i2c_init(400000);
-    delay(100); 
+    delay(100000);//100K us
     init_OLED(); 
      
 // BUFFER Z80
